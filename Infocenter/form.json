@@ -13,14 +13,14 @@
       "default": 0
     },
     {
+      "type": "CheckBox",
+      "name": "RemoteCallEnabled",
+      "caption": "Anrufe über entfernte Instanz senden"
+    },
+    {
       "type": "ExpansionPanel",
       "caption": "TelefonansageDirekt auf einem anderen Symcon-Server",
       "items": [
-        {
-          "type": "CheckBox",
-          "name": "RemoteCallEnabled",
-          "caption": "Anrufe über entfernte Instanz senden"
-        },
         {
           "type": "ValidationTextBox",
           "name": "RemoteCallHost",
