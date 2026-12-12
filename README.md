@@ -42,3 +42,11 @@ Eskalationen werden im konfigurierten Intervall erneut gesendet, solange die Reg
 ## Übernahme vorhandener Regeln
 
 Die vorhandene Instanz bleibt unverändert. Globale Einstellungen und alle bestehenden Bedingungen werden kopiert. Aktivierte Bedingungen bleiben aktiv und können dadurch parallel auslösen.
+
+## Entfernte TelefonansageDirekt-Instanz (ab 1.6)
+
+Standardmäßig bleibt die lokale Instanz aktiv. Für alle Anrufregeln gemeinsam im Bereich **TelefonansageDirekt auf einem anderen Symcon-Server** die entfernte Zustellung aktivieren. Host ohne Protokoll, API-Port, Lizenz-Benutzername, Fernzugriffspasswort und die Instanz-ID von TelefonansageDirekt auf dem Zielserver eintragen. Dort müssen VoIP und Sprachausgabe eingerichtet sein. Die lokale Auswahl bleibt gespeichert.
+
+HTTPS ist voreingestellt. Der Port muss zum TLS-Endpunkt mit gültigem Zertifikat passen. Für den üblichen HTTP-Endpunkt auf Port 3777 HTTPS nur in einem vertrauenswürdigen Netz abschalten. Zugangsdaten und Ansagen werden dann unverschlüsselt übertragen. Die Instanzkonfiguration und Sicherungen vor fremdem Zugriff schützen.
+
+Pro eindeutiger Nummer wird TAD_StartCall über /api/ aufgerufen. Eine Bestätigung bedeutet Aufnahme in die Warteschlange. Bei Verbindungs- oder API-Fehlern endet der Versand für diese Regel ohne Wiederholung oder lokalen Ersatzanruf. Details stehen im Debug unter CallNotification.

@@ -262,6 +262,13 @@ class Infocenter extends IPSModule
         $this->RegisterPropertyInteger('MailInstanceID', 0);
         $this->RegisterPropertyInteger('PushVisualizationID', 0);
         $this->RegisterPropertyInteger('CallModuleInstanceID', 0);
+        $this->RegisterPropertyBoolean('RemoteCallEnabled', false);
+        $this->RegisterPropertyString('RemoteCallHost', '');
+        $this->RegisterPropertyInteger('RemoteCallPort', 3777);
+        $this->RegisterPropertyBoolean('RemoteCallTLS', true);
+        $this->RegisterPropertyString('RemoteCallUser', '');
+        $this->RegisterPropertyString('RemoteCallPassword', '');
+        $this->RegisterPropertyInteger('RemoteCallID', 0);
         $this->RegisterPropertyInteger('WebPushTargetID', 0);
         $this->RegisterTimer('EvaluateRules', 0, "INF_EvaluateRules(\$_IPS['TARGET']);");
         $this->SetBuffer('RuleState', '{}');
@@ -876,13 +883,14 @@ class Infocenter extends IPSModule
             return;
         }
 
-        $callInstanceID = (int)$this->ReadPropertyInteger('CallModuleInstanceID');
-        if ($callInstanceID <= 0 || !IPS_InstanceExists($callInstanceID)) {
+        $remote = $this->ReadPropertyBoolean('RemoteCallEnabled');
+        $callInstanceID = $this->ReadPropertyInteger($remote ? 'RemoteCallID' : 'CallModuleInstanceID');
+        if ($callInstanceID <= 0 || (!$remote && !IPS_InstanceExists($callInstanceID))) {
             $this->SendDebug('CallNotification', 'Anruf ist aktiviert, aber keine gültige TelefonansageDirekt-Instanz ist global ausgewählt.', 0);
             return;
         }
 
-        if (!function_exists('TAD_StartCall')) {
+        if (!$remote && !function_exists('TAD_StartCall')) {
             $this->SendDebug('CallNotification', 'TAD_StartCall ist nicht verfügbar. Prüfe, ob das Modul TelefonansageDirekt installiert und geladen ist.', 0);
             return;
         }
@@ -894,16 +902,62 @@ class Infocenter extends IPSModule
         $alarmText = $this->FormatMessageHeader($alarmText, $escalation, $rule, $resolved);
         foreach ($phoneNumbers as $phoneNumber) {
             try {
-                // Öffentliche API des eigenständigen TelefonansageDirekt-Moduls:
-                // TAD_StartCall(Instanz-ID, Telefonnummer, Ansagetext)
-                TAD_StartCall($callInstanceID, $phoneNumber, $alarmText);
+                if ($remote) {
+                    $this->SendRemoteCall($callInstanceID, $phoneNumber, $alarmText);
+                } else {
+                    TAD_StartCall($callInstanceID, $phoneNumber, $alarmText);
+                }
                 $this->SendDebug('CallNotification', 'Anruf an ' . $phoneNumber . ' wurde an TelefonansageDirekt übergeben.', 0);
             } catch (Throwable $e) {
-                $this->SendDebug('CallNotification', 'Fehler beim Übergeben des Anrufs an ' . $phoneNumber . ': ' . $e->getMessage(), 0);
+                $detail = !$remote || $e instanceof RuntimeException || $e instanceof DomainException ? $e->getMessage() : 'Remote-Aufruf fehlgeschlagen.';
+                $this->SendDebug('CallNotification', 'Fehler beim Übergeben des Anrufs an ' . $phoneNumber . ': ' . $detail, 0);
+                if ($remote && !($e instanceof DomainException)) {
+                    break; // Serverfehler: weitere Timeouts für dieselbe Regel vermeiden
+                }
             }
         }
     }
 
+    private function SendRemoteCall(int $instanceID, string $number, string $message): void
+    {
+        $host = trim($this->ReadPropertyString('RemoteCallHost'));
+        $port = $this->ReadPropertyInteger('RemoteCallPort');
+        $user = trim($this->ReadPropertyString('RemoteCallUser'));
+        $password = $this->ReadPropertyString('RemoteCallPassword');
+        if (!filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
+            || $port < 1 || $port > 65535 || $user === '' || $password === '') {
+            throw new RuntimeException('Remote-Server, Port und Zugangsdaten prüfen.');
+        }
+
+        $scheme = $this->ReadPropertyBoolean('RemoteCallTLS') ? 'https' : 'http';
+        $request = curl_init($scheme . '://' . $host . ':' . $port . '/api/');
+        curl_setopt_array($request, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 2,
+            CURLOPT_TIMEOUT => 5,
+            CURLOPT_HTTPAUTH => CURLAUTH_BASIC,
+            CURLOPT_USERPWD => $user . ':' . $password,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_POSTFIELDS => json_encode([
+                'jsonrpc' => '2.0',
+                'id' => 1,
+                'method' => 'TAD_StartCall',
+                'params' => [$instanceID, $number, $message]
+            ], JSON_THROW_ON_ERROR)
+        ]);
+        $body = curl_exec($request);
+        $status = curl_getinfo($request, CURLINFO_HTTP_CODE);
+        if ($body === false || $status !== 200) {
+            throw new RuntimeException('Symcon-API: HTTP ' . $status . ', cURL ' . curl_errno($request));
+        }
+        $reply = json_decode($body, true);
+        if (($reply['id'] ?? null) !== 1 || isset($reply['error']) || !array_key_exists('result', $reply)) {
+            throw new RuntimeException('JSON-RPC-Fehler. Entfernte Instanz und TAD_StartCall prüfen.');
+        }
+        if ($reply['result'] !== true) {
+            throw new DomainException('Entfernte Warteschlange hat den Auftrag nicht bestätigt.');
+        }
+    }
 
     /** Erstellt aus den vier Auswahlfeldern die Liste der ausgewählten Echo-IDs. */
     private function GetRuleEchoInstanceIDs(array $rule): string
