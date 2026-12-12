@@ -9,8 +9,49 @@
     {
       "type": "SelectInstance",
       "name": "CallModuleInstanceID",
-      "caption": "TelefonansageDirekt-Instanz",
+      "caption": "Lokale TelefonansageDirekt-Instanz",
       "default": 0
+    },
+    {
+      "type": "CheckBox",
+      "name": "RemoteCallEnabled",
+      "caption": "Anrufe über entfernte Instanz senden"
+    },
+    {
+      "type": "ExpansionPanel",
+      "caption": "TelefonansageDirekt auf einem anderen Symcon-Server",
+      "items": [
+        {
+          "type": "ValidationTextBox",
+          "name": "RemoteCallHost",
+          "caption": "Server (Hostname oder IPv4-Adresse)"
+        },
+        {
+          "type": "NumberSpinner",
+          "name": "RemoteCallPort",
+          "caption": "API-Port"
+        },
+        {
+          "type": "CheckBox",
+          "name": "RemoteCallTLS",
+          "caption": "HTTPS verwenden (bei HTTP werden Zugangsdaten unverschlüsselt übertragen)"
+        },
+        {
+          "type": "ValidationTextBox",
+          "name": "RemoteCallUser",
+          "caption": "Lizenz-Benutzername"
+        },
+        {
+          "type": "PasswordTextBox",
+          "name": "RemoteCallPassword",
+          "caption": "Fernzugriffspasswort"
+        },
+        {
+          "type": "NumberSpinner",
+          "name": "RemoteCallID",
+          "caption": "Entfernte TelefonansageDirekt-Instanz-ID"
+        }
+      ]
     },
     {
       "type": "Select",
